@@ -11,14 +11,9 @@ st.set_page_config(
 )
 
 st.title("🔧 Admin Dashboard")
-st.markdown(
-    "Review all submitted reports, update their status, and manage the issue queue."
-)
+st.markdown("Review all submitted reports, update their status, and manage the issue queue.")
 
-st.warning(
-    "⚠️ Admin authentication will be enforced in a future phase.",
-    icon="🔐",
-)
+st.warning("⚠️ Admin authentication will be enforced in a future phase.", icon="🔐")
 
 st.markdown("---")
 
@@ -61,10 +56,14 @@ try:
             icon = status_icon.get(report.get("status", "Pending"), "⚪")
             report_id = report["_id"]
 
+            ai_label = ""
+            if report.get("ai_prediction"):
+                ai_label = f" | 🤖 {report['ai_prediction']} ({report.get('ai_confidence', 0):.1f}%)"
+
             with st.expander(
                 f"{icon} [{report.get('issue_type', '?')}] "
                 f"{report.get('address', 'No address')} "
-                f"— {report.get('created_at', '')}"
+                f"— {report.get('created_at', '')}{ai_label}"
             ):
                 col_left, col_right = st.columns([2, 1])
 
@@ -74,12 +73,23 @@ try:
                     st.markdown(f"**Current Status:** {report.get('status', '—')}")
 
                     if report.get("latitude") or report.get("longitude"):
-                        st.markdown(
-                            f"**Coordinates:** {report.get('latitude')}, {report.get('longitude')}"
-                        )
+                        st.markdown(f"**Coordinates:** {report.get('latitude')}, {report.get('longitude')}")
 
                     if report.get("image_filename"):
                         st.markdown(f"**Image:** `{report.get('image_filename')}`")
+
+                    if report.get("ai_prediction"):
+                        st.markdown("---")
+                        st.markdown("**🤖 AI Classification Result:**")
+                        st.info(
+                            f"Predicted: **{report['ai_prediction']}**  \n"
+                            f"Confidence: **{report.get('ai_confidence', 0):.1f}%**"
+                        )
+
+                        all_scores = report.get("ai_all_scores", {})
+                        if all_scores:
+                            for label, score in sorted(all_scores.items(), key=lambda x: -x[1]):
+                                st.progress(int(score), text=f"{label}: {score:.1f}%")
 
                 with col_right:
                     st.markdown("**Update Status:**")
@@ -100,7 +110,7 @@ try:
 
                     if st.button("💾 Save Status", key=f"save_{report_id}"):
                         if update_report_status(report_id, new_status):
-                            st.success(f"Status updated to '{new_status}'")
+                            st.success(f"Updated to '{new_status}'")
                             st.rerun()
                         else:
                             st.error("Failed to update status.")
@@ -112,18 +122,10 @@ try:
                             st.success("Report deleted.")
                             st.rerun()
                         else:
-                            st.error("Failed to delete report.")
+                            st.error("Failed to delete.")
     else:
         st.info("No reports match your current filters.")
 
 except Exception as e:
     st.error(f"❌ Could not connect to database: {e}")
     st.caption("Make sure MongoDB is running locally.")
-
-st.markdown("---")
-st.subheader("🤖 AI Classification (Phase 3 Preview)")
-st.markdown(
-    "In the next phase, a **CNN model (MobileNetV2)** will automatically classify "
-    "uploaded images into one of three categories: **Pothole**, **Streetlight**, or "
-    "**Trash/Illegal Dump**. Confidence scores will appear alongside each report."
-)
