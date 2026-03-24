@@ -1,0 +1,7 @@
+streamlit>=1.35.0
+pymongo>=4.7.2
+Pillow>=10.0.0
+numpy>=1.26.0
+# Phase 2 (AI/ML) — install separately when needed:
+# tensorflow==2.16.1
+# keras==3.3.3
