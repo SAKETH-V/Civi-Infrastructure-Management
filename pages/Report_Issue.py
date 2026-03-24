@@ -1,4 +1,8 @@
 import streamlit as st
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 st.set_page_config(
     page_title="Report Issue — Civic Echo",
@@ -14,7 +18,7 @@ st.markdown(
 
 st.markdown("---")
 
-with st.form(key="report_form", clear_on_submit=False):
+with st.form(key="report_form", clear_on_submit=True):
     st.subheader("Issue Details")
 
     issue_type = st.selectbox(
@@ -63,6 +67,13 @@ with st.form(key="report_form", clear_on_submit=False):
     if uploaded_file is not None:
         st.image(uploaded_file, caption="Preview of uploaded image", use_column_width=True)
 
+    st.subheader("Reporter Info")
+
+    reporter_name = st.text_input(
+        "Your Name (optional)",
+        placeholder="Anonymous",
+    )
+
     st.markdown("---")
 
     submitted = st.form_submit_button(label="Submit Report", type="primary")
@@ -81,17 +92,25 @@ with st.form(key="report_form", clear_on_submit=False):
             for error in errors:
                 st.error(error)
         else:
-            st.success(
-                "✅ Report submitted successfully! "
-                "(Database connection required to persist data — coming in a future phase.)"
-            )
-            st.json(
-                {
+            try:
+                from db import insert_report
+
+                report = {
                     "issue_type": issue_type,
-                    "description": description,
-                    "address": address,
+                    "description": description.strip(),
+                    "address": address.strip(),
                     "latitude": latitude if latitude != 0.0 else None,
                     "longitude": longitude if longitude != 0.0 else None,
-                    "image_uploaded": uploaded_file is not None,
+                    "reporter_name": reporter_name.strip() if reporter_name.strip() else "Anonymous",
+                    "image_filename": uploaded_file.name if uploaded_file else None,
                 }
-            )
+
+                report_id = insert_report(report)
+
+                st.success(
+                    f"✅ Report submitted successfully! Your report ID is: `{report_id}`"
+                )
+                st.balloons()
+
+            except Exception as e:
+                st.error(f"❌ Failed to save report: {e}")

@@ -1,4 +1,8 @@
 import streamlit as st
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 st.set_page_config(
     page_title="Admin Dashboard — Civic Echo",
@@ -8,23 +12,21 @@ st.set_page_config(
 
 st.title("🔧 Admin Dashboard")
 st.markdown(
-    "This panel allows administrators to review all submitted reports, update their "
-    "status, and manage the infrastructure issue queue."
+    "Review all submitted reports, update their status, and manage the issue queue."
 )
 
 st.warning(
-    "⚠️ Admin authentication will be enforced in a future phase. "
-    "This view is currently open for development purposes.",
+    "⚠️ Admin authentication will be enforced in a future phase.",
     icon="🔐",
 )
 
 st.markdown("---")
 
-st.subheader("📂 All Submitted Reports")
+st.subheader("🔎 Filter Reports")
 
 col1, col2, col3 = st.columns([2, 1, 1])
 with col1:
-    search_query = st.text_input("🔍 Search by address or description", placeholder="Search...")
+    search_query = st.text_input("Search by address or description", placeholder="Search...")
 with col2:
     filter_type = st.selectbox(
         "Filter by Type",
@@ -36,87 +38,92 @@ with col3:
         options=["All", "Pending", "In Progress", "Resolved"],
     )
 
-st.markdown("---")
-
-SAMPLE_REPORTS = [
-    {
-        "ID": "001",
-        "Type": "Pothole",
-        "Address": "12 Oak Ave",
-        "Description": "Large pothole near school entrance.",
-        "Status": "Pending",
-        "Date": "2026-03-20",
-    },
-    {
-        "ID": "002",
-        "Type": "Streetlight",
-        "Address": "45 Pine Rd",
-        "Description": "Streetlight flickering for 3 days.",
-        "Status": "In Progress",
-        "Date": "2026-03-21",
-    },
-    {
-        "ID": "003",
-        "Type": "Trash / Illegal Dump",
-        "Address": "7 River Lane",
-        "Description": "Pile of construction debris dumped overnight.",
-        "Status": "Resolved",
-        "Date": "2026-03-22",
-    },
-]
-
-filtered_reports = SAMPLE_REPORTS
-
-if search_query:
-    filtered_reports = [
-        r
-        for r in filtered_reports
-        if search_query.lower() in r["Address"].lower()
-        or search_query.lower() in r["Description"].lower()
-    ]
-
-if filter_type != "All":
-    filtered_reports = [r for r in filtered_reports if r["Type"] == filter_type]
-
-if filter_status != "All":
-    filtered_reports = [r for r in filtered_reports if r["Status"] == filter_status]
-
-if filtered_reports:
-    st.caption(f"Showing {len(filtered_reports)} report(s) — sample data (live data requires DB connection)")
-
-    status_color = {
-        "Pending": "🟡",
-        "In Progress": "🔵",
-        "Resolved": "🟢",
-    }
-
-    for report in filtered_reports:
-        with st.expander(
-            f"{status_color.get(report['Status'], '⚪')} [{report['ID']}] "
-            f"{report['Type']} — {report['Address']} ({report['Date']})"
-        ):
-            st.markdown(f"**Description:** {report['Description']}")
-            st.markdown(f"**Status:** {report['Status']}")
-
-            new_status = st.selectbox(
-                "Update Status",
-                options=["Pending", "In Progress", "Resolved"],
-                index=["Pending", "In Progress", "Resolved"].index(report["Status"]),
-                key=f"status_{report['ID']}",
-            )
-
-            if st.button("Save Status", key=f"save_{report['ID']}"):
-                st.success(
-                    f"Status updated to '{new_status}' "
-                    "(DB integration required to persist — coming in a future phase.)"
-                )
-else:
-    st.info("No reports match your current filters.")
+if st.button("🔄 Refresh", type="secondary"):
+    st.rerun()
 
 st.markdown("---")
-st.subheader("🤖 AI Classification (Phase 2 Preview)")
+
+try:
+    from db import get_all_reports, update_report_status, delete_report
+
+    reports = get_all_reports(
+        issue_type=filter_type if filter_type != "All" else None,
+        status=filter_status if filter_status != "All" else None,
+        search=search_query if search_query else None,
+    )
+
+    if reports:
+        st.caption(f"Showing **{len(reports)}** report(s)")
+
+        status_icon = {"Pending": "🟡", "In Progress": "🔵", "Resolved": "🟢"}
+
+        for report in reports:
+            icon = status_icon.get(report.get("status", "Pending"), "⚪")
+            report_id = report["_id"]
+
+            with st.expander(
+                f"{icon} [{report.get('issue_type', '?')}] "
+                f"{report.get('address', 'No address')} "
+                f"— {report.get('created_at', '')}"
+            ):
+                col_left, col_right = st.columns([2, 1])
+
+                with col_left:
+                    st.markdown(f"**Description:** {report.get('description', '—')}")
+                    st.markdown(f"**Reporter:** {report.get('reporter_name', 'Anonymous')}")
+                    st.markdown(f"**Current Status:** {report.get('status', '—')}")
+
+                    if report.get("latitude") or report.get("longitude"):
+                        st.markdown(
+                            f"**Coordinates:** {report.get('latitude')}, {report.get('longitude')}"
+                        )
+
+                    if report.get("image_filename"):
+                        st.markdown(f"**Image:** `{report.get('image_filename')}`")
+
+                with col_right:
+                    st.markdown("**Update Status:**")
+                    status_options = ["Pending", "In Progress", "Resolved"]
+                    current_index = (
+                        status_options.index(report.get("status", "Pending"))
+                        if report.get("status") in status_options
+                        else 0
+                    )
+
+                    new_status = st.selectbox(
+                        "Status",
+                        options=status_options,
+                        index=current_index,
+                        key=f"status_{report_id}",
+                        label_visibility="collapsed",
+                    )
+
+                    if st.button("💾 Save Status", key=f"save_{report_id}"):
+                        if update_report_status(report_id, new_status):
+                            st.success(f"Status updated to '{new_status}'")
+                            st.rerun()
+                        else:
+                            st.error("Failed to update status.")
+
+                    st.markdown("---")
+
+                    if st.button("🗑️ Delete Report", key=f"delete_{report_id}", type="secondary"):
+                        if delete_report(report_id):
+                            st.success("Report deleted.")
+                            st.rerun()
+                        else:
+                            st.error("Failed to delete report.")
+    else:
+        st.info("No reports match your current filters.")
+
+except Exception as e:
+    st.error(f"❌ Could not connect to database: {e}")
+    st.caption("Make sure MongoDB is running locally.")
+
+st.markdown("---")
+st.subheader("🤖 AI Classification (Phase 3 Preview)")
 st.markdown(
     "In the next phase, a **CNN model (MobileNetV2)** will automatically classify "
     "uploaded images into one of three categories: **Pothole**, **Streetlight**, or "
-    "**Trash/Illegal Dump**. Classification results will appear here alongside each report."
+    "**Trash/Illegal Dump**. Confidence scores will appear alongside each report."
 )

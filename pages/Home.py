@@ -17,22 +17,58 @@ st.markdown(
 
 st.markdown("---")
 
-st.subheader("📊 Platform Overview")
+st.subheader("📊 Live Platform Statistics")
 
-col1, col2, col3 = st.columns(3)
+try:
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from db import get_counts
 
-with col1:
-    st.metric(label="Total Reports", value="—", delta=None)
+    counts = get_counts()
 
-with col2:
-    st.metric(label="Resolved Issues", value="—", delta=None)
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric(label="📋 Total Reports", value=counts["total"])
+    with col2:
+        st.metric(label="🟢 Resolved", value=counts["resolved"])
+    with col3:
+        st.metric(label="🔵 In Progress", value=counts["in_progress"])
+    with col4:
+        st.metric(label="🟡 Pending", value=counts["pending"])
 
-with col3:
-    st.metric(label="Pending Review", value="—", delta=None)
+except Exception as e:
+    st.warning(f"Could not load live statistics: {e}")
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric(label="Total Reports", value="—")
+    with col2:
+        st.metric(label="Resolved Issues", value="—")
+    with col3:
+        st.metric(label="Pending Review", value="—")
 
-st.caption(
-    "Metrics will populate once the database is connected and reports are submitted."
-)
+st.markdown("---")
+
+st.subheader("🕒 Recent Reports")
+
+try:
+    from db import get_all_reports
+
+    recent = get_all_reports()[:5]
+
+    if recent:
+        status_icon = {"Pending": "🟡", "In Progress": "🔵", "Resolved": "🟢"}
+        for r in recent:
+            icon = status_icon.get(r.get("status", "Pending"), "⚪")
+            st.markdown(
+                f"{icon} **{r.get('issue_type', 'Unknown')}** — "
+                f"{r.get('address', 'No address')} "
+                f"*(submitted {r.get('created_at', '')})*"
+            )
+    else:
+        st.info("No reports yet. Be the first to submit one using the **Report Issue** page!")
+
+except Exception as e:
+    st.info("No reports yet. Be the first to submit one using the **Report Issue** page!")
 
 st.markdown("---")
 
