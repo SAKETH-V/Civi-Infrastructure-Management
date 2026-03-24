@@ -1,0 +1,331 @@
+package civicecho;
+
+import java.util.List;
+import java.util.Scanner;
+
+/**
+ * Civic Echo — Java Admin CLI Tool (Phase 4)
+ * ============================================
+ * Connects to local MongoDB and provides a terminal interface
+ * for administrators to manage infrastructure reports.
+ *
+ * Run with: ./run.sh  (from civic_echo/java_admin/)
+ */
+public class AdminTool {
+
+    private static final String DIVIDER =
+        "═══════════════════════════════════════════════════════════";
+    private static final String THIN =
+        "───────────────────────────────────────────────────────────";
+
+    private static DBManager db;
+    private static Scanner scanner;
+
+    public static void main(String[] args) {
+        scanner = new Scanner(System.in);
+
+        printBanner();
+
+        System.out.println("  Connecting to MongoDB at mongodb://127.0.0.1:27017 ...");
+        db = new DBManager();
+
+        if (!db.testConnection()) {
+            System.out.println("\n  [ERROR] Could not connect to MongoDB.");
+            System.out.println("  Make sure MongoDB is running: mongod --dbpath ./data/db");
+            db.close();
+            return;
+        }
+
+        System.out.println("  Connected successfully!\n");
+
+        boolean running = true;
+        while (running) {
+            printMainMenu();
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1": listAllReports();       break;
+                case "2": filterByStatus();       break;
+                case "3": filterByType();         break;
+                case "4": viewReportDetail();     break;
+                case "5": updateReportStatus();   break;
+                case "6": deleteReport();         break;
+                case "7": showSummary();          break;
+                case "0":
+                    System.out.println("\n  Goodbye! Disconnecting from MongoDB.\n");
+                    running = false;
+                    break;
+                default:
+                    System.out.println("\n  [!] Invalid option. Please enter a number from 0 to 7.\n");
+            }
+        }
+
+        db.close();
+        scanner.close();
+    }
+
+    private static void printBanner() {
+        System.out.println("\n" + DIVIDER);
+        System.out.println("   ██████╗██╗██╗   ██╗██╗ ██████╗     ███████╗ ██████╗██╗  ██╗ ██████╗ ");
+        System.out.println("  ██╔════╝██║██║   ██║██║██╔════╝     ██╔════╝██╔════╝██║  ██║██╔═══██╗");
+        System.out.println("  ██║     ██║██║   ██║██║██║          █████╗  ██║     ███████║██║   ██║");
+        System.out.println("  ██║     ██║╚██╗ ██╔╝██║██║          ██╔══╝  ██║     ██╔══██║██║   ██║");
+        System.out.println("  ╚██████╗██║ ╚████╔╝ ██║╚██████╗     ███████╗╚██████╗██║  ██║╚██████╔╝");
+        System.out.println("   ╚═════╝╚═╝  ╚═══╝  ╚═╝ ╚═════╝     ╚══════╝ ╚═════╝╚═╝  ╚═╝ ╚═════╝ ");
+        System.out.println("                   Java Admin Tool — Phase 4");
+        System.out.println(DIVIDER + "\n");
+    }
+
+    private static void printMainMenu() {
+        System.out.println(THIN);
+        System.out.println("  MAIN MENU");
+        System.out.println(THIN);
+        System.out.println("  1. List all reports");
+        System.out.println("  2. Filter reports by status");
+        System.out.println("  3. Filter reports by issue type");
+        System.out.println("  4. View report detail");
+        System.out.println("  5. Update report status");
+        System.out.println("  6. Delete a report");
+        System.out.println("  7. Show summary statistics");
+        System.out.println("  0. Exit");
+        System.out.println(THIN);
+        System.out.print("  Enter choice: ");
+    }
+
+    private static void listAllReports() {
+        System.out.println("\n" + THIN);
+        System.out.println("  ALL REPORTS");
+        System.out.println(THIN);
+
+        List<Report> reports = db.getAllReports();
+
+        if (reports.isEmpty()) {
+            System.out.println("  No reports found in the database.\n");
+            return;
+        }
+
+        for (int i = 0; i < reports.size(); i++) {
+            System.out.printf("  %3d. %s%n", i + 1, reports.get(i).toShortString());
+        }
+
+        System.out.println(THIN);
+        System.out.printf("  Total: %d report(s)%n%n", reports.size());
+    }
+
+    private static void filterByStatus() {
+        System.out.println("\n  Filter by status:");
+        System.out.println("  1. Pending");
+        System.out.println("  2. In Progress");
+        System.out.println("  3. Resolved");
+        System.out.print("  Enter choice: ");
+
+        String choice = scanner.nextLine().trim();
+        String status;
+
+        switch (choice) {
+            case "1": status = "Pending";     break;
+            case "2": status = "In Progress"; break;
+            case "3": status = "Resolved";    break;
+            default:
+                System.out.println("  [!] Invalid choice.\n");
+                return;
+        }
+
+        System.out.println("\n" + THIN);
+        System.out.println("  REPORTS WITH STATUS: " + status.toUpperCase());
+        System.out.println(THIN);
+
+        List<Report> reports = db.getReportsByStatus(status);
+
+        if (reports.isEmpty()) {
+            System.out.println("  No reports found with status: " + status + "\n");
+            return;
+        }
+
+        for (int i = 0; i < reports.size(); i++) {
+            System.out.printf("  %3d. %s%n", i + 1, reports.get(i).toShortString());
+        }
+
+        System.out.println(THIN);
+        System.out.printf("  Found: %d report(s)%n%n", reports.size());
+    }
+
+    private static void filterByType() {
+        System.out.println("\n  Filter by issue type:");
+        System.out.println("  1. Pothole");
+        System.out.println("  2. Streetlight");
+        System.out.println("  3. Trash / Illegal Dump");
+        System.out.print("  Enter choice: ");
+
+        String choice = scanner.nextLine().trim();
+        String type;
+
+        switch (choice) {
+            case "1": type = "Pothole";              break;
+            case "2": type = "Streetlight";          break;
+            case "3": type = "Trash / Illegal Dump"; break;
+            default:
+                System.out.println("  [!] Invalid choice.\n");
+                return;
+        }
+
+        System.out.println("\n" + THIN);
+        System.out.println("  REPORTS OF TYPE: " + type.toUpperCase());
+        System.out.println(THIN);
+
+        List<Report> reports = db.getReportsByType(type);
+
+        if (reports.isEmpty()) {
+            System.out.println("  No reports found for type: " + type + "\n");
+            return;
+        }
+
+        for (int i = 0; i < reports.size(); i++) {
+            System.out.printf("  %3d. %s%n", i + 1, reports.get(i).toShortString());
+        }
+
+        System.out.println(THIN);
+        System.out.printf("  Found: %d report(s)%n%n", reports.size());
+    }
+
+    private static void viewReportDetail() {
+        System.out.print("\n  Enter Report ID to view: ");
+        String id = scanner.nextLine().trim();
+
+        if (id.isEmpty()) {
+            System.out.println("  [!] No ID entered.\n");
+            return;
+        }
+
+        Report report = db.getReportById(id);
+
+        if (report == null) {
+            System.out.println("  [!] Report not found. Check the ID and try again.\n");
+            return;
+        }
+
+        System.out.println(report.toDetailString());
+    }
+
+    private static void updateReportStatus() {
+        System.out.print("\n  Enter Report ID to update: ");
+        String id = scanner.nextLine().trim();
+
+        if (id.isEmpty()) {
+            System.out.println("  [!] No ID entered.\n");
+            return;
+        }
+
+        Report report = db.getReportById(id);
+
+        if (report == null) {
+            System.out.println("  [!] Report not found.\n");
+            return;
+        }
+
+        System.out.println("  Current status: " + report.getStatus());
+        System.out.println("  Select new status:");
+        System.out.println("  1. Pending");
+        System.out.println("  2. In Progress");
+        System.out.println("  3. Resolved");
+        System.out.print("  Enter choice: ");
+
+        String choice = scanner.nextLine().trim();
+        String newStatus;
+
+        switch (choice) {
+            case "1": newStatus = "Pending";     break;
+            case "2": newStatus = "In Progress"; break;
+            case "3": newStatus = "Resolved";    break;
+            default:
+                System.out.println("  [!] Invalid choice.\n");
+                return;
+        }
+
+        if (db.updateStatus(id, newStatus)) {
+            System.out.println("  [✓] Status updated to: " + newStatus + "\n");
+        } else {
+            System.out.println("  [!] Update failed.\n");
+        }
+    }
+
+    private static void deleteReport() {
+        System.out.print("\n  Enter Report ID to delete: ");
+        String id = scanner.nextLine().trim();
+
+        if (id.isEmpty()) {
+            System.out.println("  [!] No ID entered.\n");
+            return;
+        }
+
+        Report report = db.getReportById(id);
+
+        if (report == null) {
+            System.out.println("  [!] Report not found.\n");
+            return;
+        }
+
+        System.out.println(report.toDetailString());
+        System.out.print("  Are you sure you want to DELETE this report? (yes/no): ");
+        String confirm = scanner.nextLine().trim().toLowerCase();
+
+        if (confirm.equals("yes") || confirm.equals("y")) {
+            if (db.deleteReport(id)) {
+                System.out.println("  [✓] Report deleted successfully.\n");
+            } else {
+                System.out.println("  [!] Delete failed.\n");
+            }
+        } else {
+            System.out.println("  Deletion cancelled.\n");
+        }
+    }
+
+    private static void showSummary() {
+        System.out.println("\n" + DIVIDER);
+        System.out.println("  CIVIC ECHO — DATABASE SUMMARY");
+        System.out.println(DIVIDER);
+
+        org.bson.Document summary = db.getSummary();
+
+        long total     = summary.getLong("total");
+        long pending   = summary.getLong("pending");
+        long inProg    = summary.getLong("in_progress");
+        long resolved  = summary.getLong("resolved");
+        long potholes  = summary.getLong("potholes");
+        long lights    = summary.getLong("streetlights");
+        long trash     = summary.getLong("trash");
+
+        System.out.println();
+        System.out.println("  STATUS BREAKDOWN");
+        System.out.println(THIN);
+        System.out.printf("  %-20s %5d%n", "Total Reports:", total);
+        System.out.printf("  %-20s %5d%n", "Pending:", pending);
+        System.out.printf("  %-20s %5d%n", "In Progress:", inProg);
+        System.out.printf("  %-20s %5d%n", "Resolved:", resolved);
+        System.out.println();
+        System.out.println("  ISSUE TYPE BREAKDOWN");
+        System.out.println(THIN);
+        System.out.printf("  %-20s %5d%n", "Potholes:", potholes);
+        System.out.printf("  %-20s %5d%n", "Streetlights:", lights);
+        System.out.printf("  %-20s %5d%n", "Trash/Illegal Dump:", trash);
+
+        if (total > 0) {
+            double resolvedPct = (resolved * 100.0) / total;
+            System.out.println();
+            System.out.printf("  Resolution Rate: %.1f%%%n", resolvedPct);
+            printBar(resolvedPct);
+        }
+
+        System.out.println(DIVIDER + "\n");
+    }
+
+    private static void printBar(double percentage) {
+        int filled = (int) (percentage / 5);
+        StringBuilder bar = new StringBuilder("  [");
+        for (int i = 0; i < 20; i++) {
+            bar.append(i < filled ? "█" : "░");
+        }
+        bar.append("] ").append(String.format("%.1f%%", percentage));
+        System.out.println(bar.toString());
+    }
+}
